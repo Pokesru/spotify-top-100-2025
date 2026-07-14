@@ -1,0 +1,165 @@
+---
+title: "Spotify Top 100 2023-2024"
+author: "Ali Fadhil"
+date: "2026-07-14"
+output: 
+  html_document
+---
+
+---
+
+## Executive Summary
+This document outlines exploratory data analysis and visualization of the Spotify Top 100 Chart from 2023 & 2024
+
+----
+
+## Environment Setup
+Use pacman package manager to dynamically verify, install, and load libraries
+pacman is better than basic r package-loader commands because if the package has not been installed, it will go ahead and install it.
+
+Dplyr - Data manipulation
+ggplot2 - Data visualizations
+wirtexl/openxslx - Export to Excel
+
+```{r setup}
+if (!require("pacman")) install.packages("pacman")
+pacman::p_load("dplyr", "ggplot2", "writexl", "openxlsx", "readxl", "ggrepel")
+```
+
+## Reading In Excel document & Cleaning the Data
+Using read_excel from readxl package allows us to read in excel documents directly from a folder.
+```{r}
+df <- read_excel("C:/Users/Ali Fadhil/Desktop/TOP 100 Songs on Spotify/data/raw/top_100_spotify_songs_2025.csv.xlsx")
+
+# Data Exploration tools, checking how the dataframe look, NA's, distinct, ranges for numbers
+glimpse(df)
+str(df)
+sum(is.na(df))
+range(df$Popularity_Score)
+range(df$Duration_Seconds)
+
+# This allows us to check if Rank has all the correct rows from 1-100
+all(df$Rank == 1:nrow(df))
+
+class(df$Release_Date)
+# ^ Came back as Posixct/posixt which is R's date-time so to keep the data clean, we'll turn it into a proper date
+df$Release_Date <- as.Date(df$Release_Date)
+
+# Checking class allows us to see whether Explicit and Genre are logical and factors respectively.
+class(df$Explicit)
+class(df$Genre)
+# Checking uniqueness here allows us to see if there are any casing/whitespace issues before turning both into logical and factors
+unique(df$Explicit)
+unique(df$Genre)
+
+# There were no issues so we can go ahead and turn Explicit into a logical and Genre a factor
+df$Explicit <- ifelse(df$Explicit == "Yes", TRUE, FALSE)
+df$Genre <- as.factor(df$Genre)
+
+# Checking to see if Explicit and Genre are returning the corrections
+class(df$Explicit)
+class(df$Genre)
+unique(df$Explicit)
+unique(df$Genre)
+
+# Below won't work because sort and nrow returned two different data types, which will always have identical() return FALSE
+##identical(sort(df$Rank), 1:nrow(df))
+##typeof(df$Rank)
+##typeof(1:nrow(df))
+```
+
+# EDA Analysis
+cor() to see correlations between all of the numeric columns
+
+Some of these findings are interesting. I immediately went to looking at popularity_score and spotify_streams_millions to see if there was a correlation, but there wasn't. So this could mean that popularity_score is not reflective of spotify_streams_millions or there just isn't a linear relationship.
+
+I made a scatterplot to see if there was any sort of non-linear correlation - there wasn't.Popularity_score and Spotify_Streams_Millions are completely independent variables
+```{r}
+select(df, where(is.numeric)) |>
+  cor()
+
+ggplot(df, aes(Spotify_Streams_Millions, Popularity_Score))+
+  geom_point(color = "darkgreen", size = 1, alpha = 0.7)+
+  geom_smooth(method = "lm", color = "red", se = FALSE)+
+  theme_minimal()+
+  labs(title = "Spotify Streams and Popularity Score",
+         x = "Spotify Streams(million)", y = "Popularity Score")+
+  theme(plot.title = element_text(hjust = 0.5))
+```
+
+# Grouping and Visualization
+
+Groups the dataframe by genre and then summarizes the means for each genre, then producing the total number of songs for each genre, finally, arranges descending by average stream
+```{r}
+avg_genre <- group_by(df, Genre) |>
+  summarize(
+    avg_stream = mean(Spotify_Streams_Millions),
+    total_songs = n()
+    ) |>
+  arrange(desc(avg_stream))
+```
+
+```{r}
+ggplot(avg_genre, aes(x = reorder(Genre, avg_stream |>
+                                    desc()), y = avg_stream, fill = total_songs))+
+  geom_bar(stat = "identity")+
+  scale_fill_gradient(low = "lightgray", high = "darkgray")+
+  theme_minimal()+
+  geom_text(aes(label = total_songs), nudge_y = 30, size = 3.25, fontface = "bold")+
+  labs(title = "Average of Songs per Genre",
+       x = "Genre", 
+       y = "Average stream(millions)")+
+  theme(plot.background = element_rect("lightblue"),
+        plot.title = element_text(hjust = .5))
+```
+
+Group the dataframe by Explicit and then summarises the mean for each true or false, then producing the total number of songs for each binary, finally, arranges descending by average stream
+```{r}
+avg_explicit <- group_by(df, Explicit) |>
+  summarize(
+  avg_stream = mean(Spotify_Streams_Millions),
+  total_songs = n()
+  ) |>
+  arrange(desc(avg_stream))
+```
+
+This graph was created to see if there was a correlation between Explicit songs and number of streams, and while there really isn't, it's interesting that Not Explicit songs has 8 less songs than Explicit does, yet almost the same amount of streams.
+```{r}
+ggplot(avg_explicit, aes(x = Explicit , y = avg_stream, fill = total_songs))+
+  geom_bar(stat = "identity")+
+  scale_fill_gradient(low = "lightgray", high ="darkgray")+
+  theme_minimal()+
+  geom_text(aes(label = total_songs), nudge_y = 30, size = 3.5, fontface = "bold")+
+  scale_x_discrete(labels = c("Not Explicit", "Explicit"))+
+  labs(title = "Explicit Songs to average streams", x = "Explicit or Not", y = "Average Streams")+
+  theme(plot.title = element_text(hjust = .5))
+```
+
+Group the dataframe by Artist and then summarises the mean for each, then producing the total number of songs for each, finally, arranges descending by average stream
+```{r}
+avg_artist <- group_by(df, Artist) |>
+  summarize(
+  avg_stream = mean(Spotify_Streams_Millions),
+  total_songs = n()
+  ) |>
+  arrange(desc(avg_stream))
+
+# Below is a check because I did not believe the top 100 songs have only 20 artists
+sum(avg_artist$total_songs)
+```
+
+This graph display no meaningful correlation between Average number of streams and amount of songs.
+Here we can see that Coldplay, Ariana Grande, Drake all average a different amount of streams yet they have the same amount of songs, 2. This connection shows us that it does not matter how many songs an artist has, their average streams can vary.
+Coldplay can be seen as an outlier because of the number of streams the artist averages.
+```{r}
+ggplot(avg_artist, aes(x = total_songs, y = avg_stream))+
+  geom_point()+
+  theme_minimal()+
+  geom_text_repel(aes(label = Artist), nudge_y = 30, size = 3.25, fontface = "bold")+
+  labs(title = "Average number of streams per Artist, by number of songs", x = "Number of Songs",y = "Average stream(millions)")+
+  theme(plot.title = element_text(hjust = .5))
+
+
+# Checking to ensure there is no correlation before making my statement
+cor(avg_artist$total_songs, avg_artist$avg_stream)
+```
