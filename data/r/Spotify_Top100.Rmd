@@ -19,17 +19,16 @@ pacman is better than basic r package-loader commands because if the package has
 
 Dplyr - Data manipulation
 ggplot2 - Data visualizations
-wirtexl/openxslx - Export to Excel
 
 ```{r setup}
 if (!require("pacman")) install.packages("pacman")
-pacman::p_load("dplyr", "ggplot2", "writexl", "openxlsx", "readxl", "ggrepel")
+pacman::p_load("dplyr", "ggplot2", "readxl", "ggrepel")
 ```
 
 ## Reading In Excel document & Cleaning the Data
 Using read_excel from readxl package allows us to read in excel documents directly from a folder.
 ```{r}
-df <- read_excel("C:/Users/Ali Fadhil/Desktop/TOP 100 Songs on Spotify/data/raw/top_100_spotify_songs_2025.csv.xlsx")
+df <- read_excel("../raw/top_100_spotify_songs_2025.csv.xlsx")
 
 # Data Exploration tools, checking how the dataframe look, NA's, distinct, ranges for numbers
 glimpse(df)
@@ -37,6 +36,9 @@ str(df)
 sum(is.na(df))
 range(df$Popularity_Score)
 range(df$Duration_Seconds)
+
+# Drop the Song_Title tab because it doesn't actually include song titles
+df <- select(df, -Song_Title)
 
 # This allows us to check if Rank has all the correct rows from 1-100
 all(df$Rank == 1:nrow(df))
@@ -68,12 +70,12 @@ unique(df$Genre)
 ##typeof(1:nrow(df))
 ```
 
-# EDA Analysis
+## EDA Analysis
 cor() to see correlations between all of the numeric columns
 
 Some of these findings are interesting. I immediately went to looking at popularity_score and spotify_streams_millions to see if there was a correlation, but there wasn't. So this could mean that popularity_score is not reflective of spotify_streams_millions or there just isn't a linear relationship.
 
-I made a scatterplot to see if there was any sort of non-linear correlation - there wasn't.Popularity_score and Spotify_Streams_Millions are completely independent variables
+I made a scatterplot to see if there was any sort of non-linear correlation - there wasn't. Popularity_score and Spotify_Streams_Millions are completely independent variables
 ```{r}
 select(df, where(is.numeric)) |>
   cor()
@@ -87,7 +89,7 @@ ggplot(df, aes(Spotify_Streams_Millions, Popularity_Score))+
   theme(plot.title = element_text(hjust = 0.5))
 ```
 
-# Grouping and Visualization
+## Grouping and Visualization
 
 Groups the dataframe by genre and then summarizes the means for each genre, then producing the total number of songs for each genre, finally, arranges descending by average stream
 ```{r}
@@ -162,4 +164,85 @@ ggplot(avg_artist, aes(x = total_songs, y = avg_stream))+
 
 # Checking to ensure there is no correlation before making my statement
 cor(avg_artist$total_songs, avg_artist$avg_stream)
+```
+
+
+
+# Looking at sums instead of averages to find correlations
+
+This table looks at the sum of streams by total of songs each artist has
+```{r}
+sums_artist <- group_by(df, Artist) |>
+  summarize(
+  sum_streams = sum(Spotify_Streams_Millions),
+  total_songs = n()
+  ) |>
+  arrange(desc(sum_streams))
+```
+
+```{r}
+ggplot(sums_artist, aes(x = total_songs, y = sum_streams))+
+  geom_point()+
+  theme_minimal()+
+  geom_text_repel(aes(label = Artist), nudge_y = 30, size = 3.25, fontface = "bold")+
+  labs(title = "Total number of streams per Artist, by number of songs", x = "Number of Songs",y = "Total stream(millions)")+
+  theme(plot.title = element_text(hjust = .5))
+
+
+# Perfect correlation
+select(sums_artist, where(is.numeric)) |>
+  cor()
+```
+
+This table looks at sum of streams per explicit or not
+```{r}
+sums_explicit <- group_by(df, Explicit) |>
+  summarize(
+  sum_streams = sum(Spotify_Streams_Millions),
+  total_songs = n()
+  ) |>
+  arrange(desc(sum_streams))
+```
+
+```{r}
+ggplot(sums_explicit, aes(x = Explicit , y = sum_streams, fill = total_songs))+
+  geom_bar(stat = "identity")+
+  scale_fill_gradient(low = "lightgray", high ="darkgray")+
+  theme_minimal()+
+  geom_text(aes(label = total_songs), nudge_y = 30, size = 3.5, fontface = "bold")+
+  scale_x_discrete(labels = c("Not Explicit", "Explicit"))+
+  labs(title = "Explicit Songs to total streams", x = "Explicit or Not", y = "Total Streams")+
+  theme(plot.title = element_text(hjust = .5))
+
+# Perfect correlation
+select(sums_explicit, where(is.numeric)) |>
+  cor()
+```
+
+
+```{r}
+sum_genre <- group_by(df, Genre) |>
+  summarize(
+    sum_streams = sum(Spotify_Streams_Millions),
+    total_songs = n()
+    ) |>
+  arrange(desc(sum_streams))
+```
+
+```{r}
+ggplot(sum_genre, aes(x = reorder(Genre, sum_streams |>
+                                    desc()), y = sum_streams, fill = total_songs))+
+  geom_bar(stat = "identity")+
+  scale_fill_gradient(low = "lightgray", high = "darkgray")+
+  theme_minimal()+
+  geom_text(aes(label = total_songs), nudge_y = 30, size = 3.25, fontface = "bold")+
+  labs(title = "Total Streams of Songs per Genre",
+       x = "Genre", 
+       y = "Total streams(millions)")+
+  theme(plot.background = element_rect("lightblue"),
+        plot.title = element_text(hjust = .5))
+
+# Perfect correlation
+select(sum_genre, where(is.numeric)) |>
+  cor()
 ```
